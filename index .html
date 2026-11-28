@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>মসজিদ ডিজিটাল ডিসপ্লে ও আবহাওয়া - পশ্চিমবঙ্গ</title>
+  <style>
+    :root {
+      --bg-dark: #071a15;
+      --card-bg: #0f2e25;
+      --card-active: #17493a;
+      --gold: #e2b842;
+      --text-light: #f4f7f5;
+      --text-muted: #a7c4bb;
+      --danger: #ff6b6b;
+      --mint: #7ef2b6;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', 'Noto Sans Bengali', sans-serif; }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-light);
+      min-height: 100vh;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    #brightnessOverlay {
+      position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 40;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* Header */
+    .header {
+      display: grid;
+      grid-template-columns: 84px 1fr 84px;
+      align-items: center;
+      gap: 12px;
+      background: var(--card-bg);
+      padding: 10px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(226, 184, 66, 0.25);
+    }
+
+    .logo-box {
+      width: 72px; height: 72px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.06);
+      border: 1px dashed rgba(226,184,66,0.4);
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; margin: auto; font-size: 12px; color: var(--text-muted); text-align: center;
+    }
+    .logo-box img { width: 100%; height: 100%; object-fit: cover; }
+
+    .date-center { text-align: center; }
+    .mosque-title { font-size: 1.25rem; color: var(--gold); font-weight: 700; margin-bottom: 5px; }
+    .dates-row {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px;
+      font-size: 0.98rem; color: var(--text-light); font-weight: 600;
+    }
+    .dates-row span { background: rgba(0,0,0,0.28); padding: 4px 12px; border-radius: 20px; }
+
+    /* Hero: Clock + Azan CD + Jamat CD + Weather */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr 1fr 1.1fr;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .hero-card {
+      background: var(--card-bg);
+      border-radius: 16px;
+      padding: 14px;
+      border: 1px solid rgba(226, 184, 66, 0.2);
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      text-align: center;
+    }
+
+    .clock-time {
+      font-size: clamp(2rem, 4vw, 3.6rem);
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #fff;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+    .clock-sub { color: var(--gold); font-size: 0.98rem; margin-top: 6px; font-weight: 600; }
+
+    .cd-label { font-size: 0.9rem; color: var(--text-muted); margin-bottom: 4px; }
+    .cd-title { font-size: 1.15rem; color: var(--gold); font-weight: 700; margin-bottom: 4px; }
+    .cd-timer { font-size: clamp(1.5rem, 2.6vw, 2.3rem); font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+    .cd-jamat { color: var(--mint); }
+
+    /* Weather Card */
+    .weather-card {
+      background: linear-gradient(145deg, #11352b, #0b241d);
+      border: 1px solid rgba(126, 242, 182, 0.28);
+    }
+    .weather-top { display: flex; align-items: center; gap: 10px; justify-content: center; }
+    .weather-icon { font-size: 2.3rem; line-height: 1; }
+    .weather-temp { font-size: clamp(1.8rem, 2.8vw, 2.5rem); font-weight: 800; color: #fff; }
+    .weather-desc { color: var(--gold); font-size: 1rem; font-weight: 700; margin-top: 4px; }
+    .weather-meta { color: var(--text-muted); font-size: 0.85rem; margin-top: 4px; }
+
+    /* Center Mobile Silent 📵 Banner */
+    .mobile-banner {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: linear-gradient(90deg, rgba(165, 29, 29, 0.35), rgba(226, 184, 66, 0.16), rgba(165, 29, 29, 0.35));
+      border: 1.5px solid rgba(255, 107, 107, 0.65);
+      border-radius: 12px;
+      padding: 8px 18px;
+      text-align: center;
+    }
+    .mobile-banner.show { display: flex; }
+    .mobile-banner.urgent {
+      animation: pulseAlert 1.5s infinite;
+      border-color: #ff6b6b;
+      background: linear-gradient(90deg, rgba(200, 30, 30, 0.55), rgba(226, 184, 66, 0.25), rgba(200, 30, 30, 0.55));
+    }
+    @keyframes pulseAlert {
+      0%, 100% { box-shadow: 0 0 0 rgba(255, 107, 107, 0); }
+      50% { box-shadow: 0 0 18px rgba(255, 107, 107, 0.45); }
+    }
+    .mobile-icon { font-size: 1.8rem; line-height: 1; }
+    .mobile-text { font-size: 1.1rem; font-weight: 700; color: #ffdede; }
+
+    /* Prayer Grid */
+    .prayer-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 10px;
+    }
+
+    .prayer-card {
+      background: var(--card-bg);
+      border-radius: 14px;
+      padding: 12px 6px;
+      text-align: center;
+      border: 1px solid rgba(255,255,255,0.08);
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .prayer-card.active {
+      background: var(--card-active);
+      border: 2px solid var(--gold);
+      transform: translateY(-2px);
+    }
+    .p-name { font-size: 1rem; color: var(--gold); font-weight: 700; margin-bottom: 5px; }
+    .p-azan { font-size: 1.12rem; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+    .p-jamat { font-size: 0.82rem; color: var(--mint); margin-top: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* Ramadan Bar */
+    .ramadan-bar {
+      display: none;
+      background: linear-gradient(90deg, #164436, #215c49, #164436);
+      border: 1px solid var(--gold);
+      border-radius: 12px;
+      padding: 10px 18px;
+      justify-content: space-around;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #ffe58f;
+    }
+    .ramadan-bar.show { display: flex; }
+
+    /* Bottom Scrolling Bar */
+    .bottom-bar {
+      display: flex;
+      align-items: center;
+      background: var(--gold);
+      color: #091c16;
+      padding: 8px 14px;
+      gap: 12px;
+    }
+    .marquee-wrap { flex: 1; overflow: hidden; white-space: nowrap; }
+    .marquee-text {
+      display: inline-block;
+      padding-left: 100%;
+      font-size: 1.15rem;
+      font-weight: 700;
+      animation: marquee 22s linear infinite;
+    }
+    @keyframes marquee {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    .admin-btn {
+      background: #091c16; color: var(--gold);
+      border: none; padding: 8px 15px; border-radius: 8px;
+      font-weight: 700; cursor: pointer; font-size: 0.95rem;
+      flex-shrink: 0;
+    }
+
+    /* Modals */
+    .modal {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.82); z-index: 100;
+      justify-content: center; align-items: center; padding: 14px;
+    }
+    .modal.open { display: flex; }
+    .modal-box {
+      background: #102a22; color: #fff;
+      width: 100%; max-width: 740px; max-height: 90vh;
+      overflow-y: auto; border-radius: 16px;
+      padding: 20px; border: 1px solid var(--gold);
+      box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+    }
+    .pin-box { max-width: 360px; text-align: center; }
+    .modal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 10px; margin-bottom: 14px;
+    }
+    .modal-header h2 { color: var(--gold); font-size: 1.2rem; }
+    .close-btn { background: var(--danger); color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; text-align: left; }
+    .form-group label { font-size: 0.85rem; color: var(--text-muted); }
+    .form-group input, .form-group select, .form-group textarea {
+      padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22);
+      background: #081914; color: #fff; font-size: 0.95rem; width: 100%;
+    }
+    .section-title {
+      color: var(--gold); font-size: 0.98rem; margin: 14px 0 8px;
+      border-left: 3px solid var(--gold); padding-left: 8px; font-weight: 700;
+    }
+    .btn-save {
+      background: var(--gold); color: #081914; border: none;
+      padding: 11px 20px; border-radius: 8px; font-weight: 800;
+      cursor: pointer; width: 100%; font-size: 1rem; margin-top: 10px;
+    }
+    .err-msg { color: var(--danger); font-size: 0.9rem; margin-top: 6px; min-height: 20px; }
+    .toast {
+      position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
+      background: var(--mint); color: #062118; padding: 8px 18px;
+      border-radius: 20px; font-weight: 700; display: none; z-index: 150;
+    }
+
+    @media (max-width: 1100px) {
+      .hero-grid { grid-template-columns: repeat(2, 1fr); }
+      .prayer-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    @media (max-width: 600px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .prayer-grid { grid-template-columns: repeat(2, 1fr); }
+      .header { grid-template-columns: 56px 1fr 56px; }
+      .logo-box { width: 52px; height: 52px; }
+      .mobile-text { font-size: 0.95rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="brightnessOverlay"></div>
+<div class="toast" id="toastMsg">সেটিংস সেভ হয়েছে!</div>
+
+<div class="container">
+  <!-- Header -->
+  <header class="header">
+    <div class="logo-box" id="logo1Box">Logo 1</div>
+    <div class="date-center">
+      <div class="mosque-title" id="mosqueNameDisplay">বায়তুল আমান জামে মসজিদ (পশ্চিমবঙ্গ)</div>
+      <div class="dates-row">
+        <span id="enDate">English Date</span>
+        <span id="bnDate">বাংলা তারিখ</span>
+        <span id="hijriDate">Hijri Date</span>
+      </div>
+    </div>
+    <div class="logo-box" id="logo2Box">Logo 2</div>
+  </header>
+
+  <!-- Center Clock, Countdowns & Local Weather -->
+  <section class="hero-grid">
+    <div class="hero-card">
+      <div class="clock-time" id="liveClock">00:00:00 AM</div>
+      <div class="clock-sub" id="nextPrayerLabel">পরবর্তী নামাজ: --</div>
+    </div>
+    <div class="hero-card">
+      <div class="cd-label">পরবর্তী আজানের বাকি</div>
+      <div class="cd-title" id="nextAzanName">--</div>
+      <div class="cd-timer" id="azanCountdown">00:00:00</div>
+    </div>
+    <div class="hero-card">
+      <div class="cd-label">জামাতের বাকি</div>
+      <div class="cd-title cd-jamat" id="nextJamatName">--</div>
+      <div class="cd-timer cd-jamat" id="jamatCountdown">00:00:00</div>
+    </div>
+    <div class="hero-card weather-card">
+      <div class="cd-label" id="weatherLoc">আবহাওয়া (কলকাতা)</div>
+      <div class="weather-top">
+        <span class="weather-icon" id="weatherIcon">⛅</span>
+        <span class="weather-temp" id="weatherTemp">--°C</span>
+      </div>
+      <div class="weather-desc" id="weatherDesc">লোড হচ্ছে...</div>
+      <div class="weather-meta" id="weatherMeta">Humidity: --% | Wind: -- km/h</div>
+    </div>
+  </section>
+
+  <!-- Center Mobile Silent 📵 Notice -->
+  <section class="mobile-banner show" id="mobileBanner">
+    <span class="mobile-icon">📵</span>
+    <span class="mobile-text" id="mobileBannerText">দয়া করে নামাজের সময় মোবাইল ফোন বন্ধ বা সাইলেন্ট করুন</span>
+    <span class="mobile-icon">📵</span>
+  </section>
+
+  <!-- Prayer Cards -->
+  <section class="prayer-grid" id="prayerGrid"></section>
+
+  <!-- Ramadan Mode Bar -->
+  <section class="ramadan-bar" id="ramadanBar">
+    <div>🌙 রমজান মোড</div>
+    <div id="sehriDisplay">সাহরির শেষ সময়: --:--</div>
+    <div id="iftarDisplay">ইফতারের সময়: --:--</div>
+  </section>
+</div>
+
+<!-- Scrolling Announcement + Admin Button -->
+<footer class="bottom-bar">
+  <div class="marquee-wrap">
+    <div class="marquee-text" id="scrollingTextDisplay">দয়া করে নামাজের পূর্বে মোবাইল ফোন বন্ধ বা সাইলেন্ট করুন।</div>
+  </div>
+  <button type="button" class="admin-btn" id="openAdminBtn">⚙️ অ্যাডমিন</button>
+</footer>
+
+<!-- Custom PIN Modal -->
+<div class="modal" id="pinModal">
+  <div class="modal-box pin-box">
+    <div class="modal-header">
+      <h2>🔒 অ্যাডমিন লগইন</h2>
+      <button type="button" class="close-btn" id="closePinBtn">✕</button>
+    </div>
+    <div class="form-group">
+      <label>অ্যাডমিন PIN দিন (ডিফল্ট: 1234)</label>
+      <input type="password" id="pinInput" inputmode="numeric" placeholder="PIN লিখুন..." />
+    </div>
+    <div class="err-msg" id="pinError"></div>
+    <button type="button" class="btn-save" id="verifyPinBtn">প্রবেশ করুন</button>
+  </div>
+</div>
+
+<!-- Admin Panel Modal -->
+<div class="modal" id="adminModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h2>⚙️ মসজিদ অ্যাডমিন প্যানেল</h2>
+      <button type="button" class="close-btn" id="closeAdminBtn">বন্ধ করুন</button>
+    </div>
+
+    <div class="section-title">লোকেশন (পশ্চিমবঙ্গ), ক্যালেন্ডার ও সাধারণ সেটিংস</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>মসজিদের নাম</label>
+        <input type="text" id="inMosqueName" />
+      </div>
+      <div class="form-group">
+        <label>জেলা / লোকেশন (নামাজ ও আবহাওয়া)</label>
+        <select id="inDistrict"></select>
+      </div>
+      <div class="form-group">
+        <label>সময় ফরম্যাট</label>
+        <select id="inTimeFormat">
+          <option value="12">12 Hour (AM/PM)</option>
+          <option value="24">24 Hour</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>হিজরি মাসের ভাষা</label>
+        <select id="inHijriLang">
+          <option value="en">English (Jumada al-Akhirah...)</option>
+          <option value="bn">বাংলা (জুমাদাল উখরা...)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>হিজরি তারিখ অ্যাডজাস্ট (দিন)</label>
+        <select id="inHijriOffset">
+          <option value="-2">-2 Days</option>
+          <option value="-1">-1 Day</option>
+          <option value="0">0 (Default)</option>
+          <option value="1">+1 Day</option>
+          <option value="2">+2 Days</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>রমজান মোড (সাহরি ও ইফতার)</label>
+        <select id="inRamadanMode">
+          <option value="auto">Auto (রমজান মাসে দেখাবে)</option>
+          <option value="on">Always On</option>
+          <option value="off">Off (লুকানো)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="section-title">নামাজের আজান ও জামাতের সময় (ফাঁকা রাখলে অটো ওয়াক্ত নেবে)</div>
+    <div class="form-grid">
+      <div class="form-group"><label>ফজর আজান</label><input type="time" id="inFajr" /></div>
+      <div class="form-group"><label>ফজর জামাত (+মিনিট)</label><input type="number" id="inFajrJamat" min="0" max="60" /></div>
+      <div class="form-group"><label>যোহর আজান</label><input type="time" id="inDhuhr" /></div>
+      <div class="form-group"><label>যোহর জামাত (+মিনিট)</label><input type="number" id="inDhuhrJamat" min="0" max="60" /></div>
+      <div class="form-group"><label>আসর আজান</label><input type="time" id="inAsr" /></div>
+      <div class="form-group"><label>আসর জামাত (+মিনিট)</label><input type="number" id="inAsrJamat" min="0" max="60" /></div>
+      <div class="form-group"><label>মাগরিব আজান</label><input type="time" id="inMaghrib" /></div>
+      <div class="form-group"><label>মাগরিব জামাত (+মিনিট)</label><input type="number" id="inMaghribJamat" min="0" max="60" /></div>
+      <div class="form-group"><label>এশা আজান</label><input type="time" id="inIsha" /></div>
+      <div class="form-group"><label>এশা জামাত (+মিনিট)</label><input type="number" id="inIshaJamat" min="0" max="60" /></div>
+      <div class="form-group"><label>জুমা আজান</label><input type="time" id="inJummahAzan" /></div>
+      <div class="form-group"><label>জুমা জামাত</label><input type="time" id="inJummahJamat" /></div>
+      <div class="form-group"><label>তাহাজ্জুদ (ফাঁকা = অটো)</label><input type="time" id="inTahajjud" /></div>
+    </div>
+
+    <div class="section-title">সাহরি ও ইফতার (অটো / ম্যানুয়াল)</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>সাহরি/ইফতার মোড</label>
+        <select id="inSehriIftarAuto">
+          <option value="true">Auto (পশ্চিমবঙ্গ)</option>
+          <option value="false">Manual</option>
+        </select>
+      </div>
+      <div class="form-group"><label>ম্যানুয়াল সাহরির শেষ</label><input type="time" id="inManualSehri" /></div>
+      <div class="form-group"><label>ম্যানুয়াল ইফতার</label><input type="time" id="inManualIftar" /></div>
+    </div>
+
+    <div class="section-title">সেন্টার মোবাইল 📵 আইকন, ডিসপ্লে ও ঘোষণা</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>সেন্টার 📵 মোবাইল আইকন</label>
+        <select id="inMobileIconMode">
+          <option value="on">সবসময় দেখাবে (Always On)</option>
+          <option value="auto">Auto (জামাতের ১০ মিঃ আগে থেকে)</option>
+          <option value="off">বন্ধ রাখুন (Off)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>📵 বার্তা (Text)</label>
+        <input type="text" id="inMobileBannerText" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Scrolling Announcement (ঘোষণা)</label>
+      <textarea id="inScrollText" rows="2"></textarea>
+    </div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>ডিসপ্লে Brightness (<span id="brightVal">100</span>%)</label>
+        <input type="range" id="inBrightness" min="30" max="100" />
+      </div>
+      <div class="form-group">
+        <label>বাম কোণার ছবি/লোগো</label>
+        <input type="file" id="inLogo1" accept="image/*" />
+      </div>
+      <div class="form-group">
+        <label>ডান কোণার ছবি/লোগো</label>
+        <input type="file" id="inLogo2" accept="image/*" />
+      </div>
+      <div class="form-group">
+        <label>অ্যাডমিন PIN পরিবর্তন</label>
+        <input type="password" id="inPin" inputmode="numeric" placeholder="ডিফল্ট: 1234" />
+      </div>
+    </div>
+
+    <button type="button" class="btn-save" id="saveSettingsBtn">✅ সেভ করুন ও ডিসপ্লে আপডেট করুন</button>
+  </div>
+</div>
+
+<script>
+  function safeGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function safeSet(key, val) {
+    try { localStorage.setItem(key, val); return true; } catch (e) { return false; }
+  }
+
+  const wbDistricts = [
+    { name: "কলকাতা", lat: 22.5726, lng: 88.3639 },
+    { name: "হাওড়া", lat: 22.5958, lng: 88.2636 },
+    { name: "হুগলি (চুঁচুড়া)", lat: 22.9012, lng: 88.3899 },
+    { name: "উত্তর ২৪ পরগনা (বারাসাত)", lat: 22.7228, lng: 88.4806 },
+    { name: "দক্ষিণ ২৪ পরগনা (আলিপুর/বারুইপুর)", lat: 22.3653, lng: 88.4316 },
+    { name: "নদিয়া (কৃষ্ণনগর)", lat: 23.4013, lng: 88.5015 },
+    { name: "মুর্শিদাবাদ (বহরমপুর)", lat: 24.1047, lng: 88.2514 },
+    { name: "মালদা", lat: 25.0108, lng: 88.1411 },
+    { name: "পূর্ব বর্ধমান", lat: 23.2324, lng: 87.8615 },
+    { name: "পশ্চিম বর্ধমান (আসানসোল)", lat: 23.6739, lng: 86.9524 },
+    { name: "বীরভূম (সিউড়ি)", lat: 23.9102, lng: 87.5269 },
+    { name: "বাঁকুড়া", lat: 23.2313, lng: 87.0784 },
+    { name: "পুরুলিয়া", lat: 23.3322, lng: 86.3616 },
+    { name: "পশ্চিম মেদিনীপুর", lat: 22.4257, lng: 87.3199 },
+    { name: "পূর্ব মেদিনীপুর (তমলুক)", lat: 22.2952, lng: 87.9219 },
+    { name: "দার্জিলিং / শিলিগুড়ি", lat: 26.7271, lng: 88.3953 },
+    { name: "জলপাইগুড়ি", lat: 26.5435, lng: 88.7205 },
+    { name: "কোচবিহার", lat: 26.3452, lng: 89.4482 }
+  ];
+
+  const defaultConfig = {
+    mosqueName: "বায়তুল আমান জামে মসজিদ (পশ্চিমবঙ্গ)",
+    districtName: "কলকাতা",
+    lat: 22.5726,
+    lng: 88.3639,
+    tz: 5.5,
+    timeFormat: "12",
+    hijriLang: "en",
+    hijriOffset: 0,
+    ramadanMode: "auto",
+    manualTimes: {
+      fajr: "", dhuhr: "", asr: "", maghrib: "", isha: "",
+      jummahAzan: "12:45", jummahJamat: "13:15", tahajjud: ""
+    },
+    jamatOffset: { fajr: 20, dhuhr: 15, asr: 15, maghrib: 5, isha: 15 },
+    sehriIftarAuto: true,
+    manualSehri: "04:35",
+    manualIftar: "17:45",
+    mobileIconMode: "on",
+    mobileBannerText: "দয়া করে নামাজের সময় মোবাইল ফোন বন্ধ বা সাইলেন্ট করুন",
+    scrollText: "দয়া করে নামাজের পূর্বে মোবাইল ফোন বন্ধ বা সাইলেন্ট করুন এবং কাতার সোজা হয়ে দাঁড়ান।",
+    brightness: 100,
+    logo1: "",
+    logo2: "",
+    pin: "1234"
+  };
+
+  let savedRaw = null;
+  try { savedRaw = JSON.parse(safeGet("mosqueConfig")); } catch (e) { savedRaw = null; }
+  let config = savedRaw ? {
+    ...defaultConfig,
+    ...savedRaw,
+    manualTimes: {
+      ...defaultConfig.manualTimes,
+      ...(savedRaw.manualTimes || {}),
+      jummahAzan: savedRaw.manualTimes?.jummahAzan ?? defaultConfig.manualTimes.jummahAzan,
+      jummahJamat: savedRaw.manualTimes?.jummahJamat ?? savedRaw.manualTimes?.jummah ?? defaultConfig.manualTimes.jummahJamat
+    },
+    jamatOffset: { ...defaultConfig.jamatOffset, ...(savedRaw.jamatOffset || savedRaw.iqamahOffset || {}) }
+  } : defaultConfig;
+
+  function mapWeatherCode(code) {
+    if (code === 0) return ["☀️", "পরিষ্কার আকাশ"];
+    if ([1, 2].includes(code)) return ["🌤️", "হালকা মেঘলা"];
+    if (code === 3) return ["☁️", "মেঘলা আকাশ"];
+    if ([45, 48].includes(code)) return ["🌫️", "কুয়াশাচ্ছন্ন"];
+    if ([51, 53, 55, 56, 57].includes(code)) return ["🌦️", "গুঁড়ি গুঁড়ি বৃষ্টি"];
+    if ([61, 63, 65, 80, 81, 82].includes(code)) return ["🌧️", "বৃষ্টি"];
+    if ([95, 96, 99].includes(code)) return ["⛈️", "বজ্রসহ বৃষ্টি"];
+    return ["⛅", "স্বাভাবিক আবহাওয়া"];
+  }
+
+  function renderWeather(data) {
+    if (!data) return;
+    const [icon, desc] = mapWeatherCode(data.code);
+    document.getElementById("weatherLoc").innerText = `আবহাওয়া (${config.districtName})`;
+    document.getElementById("weatherIcon").innerText = icon;
+    document.getElementById("weatherTemp").innerText = `${Math.round(data.temp)}°C`;
+    document.getElementById("weatherDesc").innerText = desc;
+    document.getElementById("weatherMeta").innerText = `Humidity: ${data.humidity}% | Wind: ${Math.round(data.wind)} km/h`;
+  }
+
+  async function fetchLocalWeather() {
+    document.getElementById("weatherLoc").innerText = `আবহাওয়া (${config.districtName})`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${config.lat}&longitude=${config.lng}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Weather HTTP Error");
+      const json = await res.json();
+      const cur = json.current;
+      const weatherData = {
+        temp: cur.temperature_2m,
+        humidity: cur.relative_humidity_2m,
+        code: cur.weather_code,
+        wind: cur.wind_speed_10m
+      };
+      safeSet("cachedWeather", JSON.stringify(weatherData));
+      renderWeather(weatherData);
+    } catch (err) {
+      const cached = safeGet("cachedWeather");
+      if (cached) {
+        try { renderWeather(JSON.parse(cached)); return; } catch (e) {}
+      }
+      document.getElementById("weatherDesc").innerText = "অফলাইন মোড";
+      document.getElementById("weatherMeta").innerText = "ইন্টারনেট সংযোগ নেই";
+    }
+  }
+
+  function calcPrayerTimes(date, lat, lng, tz) {
+    const rad = d => d * Math.PI / 180;
+    const deg = r => r * 180 / Math.PI;
+    const dayOfYear = Math.floor((date - new Date(date.getFullYear(), 0, 0)) / 86400000);
+    const B = rad((360 / 365) * (dayOfYear - 81));
+    const EqT = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+    const D = rad(23.45 * Math.sin(rad((360 / 365) * (dayOfYear - 81))));
+
+    const dhuhr = 12 + tz - (lng / 15) - (EqT / 60);
+    const sunAngleTime = (angleDeg) => {
+      const cosH = (-Math.sin(rad(angleDeg)) - Math.sin(rad(lat)) * Math.sin(D)) / (Math.cos(rad(lat)) * Math.cos(D));
+      return deg(Math.acos(Math.max(-1, Math.min(1, cosH)))) / 15;
+    };
+
+    const asrAngle = deg(Math.atan(1 / (2 + Math.tan(Math.abs(rad(lat) - D)))));
+    const asrCosH = (Math.sin(rad(asrAngle)) - Math.sin(rad(lat)) * Math.sin(D)) / (Math.cos(rad(lat)) * Math.cos(D));
+    const asrH = deg(Math.acos(Math.max(-1, Math.min(1, asrCosH)))) / 15;
+
+    const fajr = dhuhr - sunAngleTime(18);
+    const sunrise = dhuhr - sunAngleTime(0.833);
+    const asr = dhuhr + asrH;
+    const maghrib = dhuhr + sunAngleTime(0.833);
+    const isha = dhuhr + sunAngleTime(18);
+    const nightLen = (fajr + 24) - maghrib;
+    const tahajjud = (fajr + 24 - nightLen / 3) % 24;
+    const sehri = fajr - (3 / 60);
+
+    const toMin = h => Math.round(h * 60);
+    return {
+      fajr: toMin(fajr), sunrise: toMin(sunrise), dhuhr: toMin(dhuhr),
+      asr: toMin(asr), maghrib: toMin(maghrib), isha: toMin(isha),
+      tahajjud: toMin(tahajjud), sehri: toMin(sehri), iftar: toMin(maghrib)
+    };
+  }
+
+  function parseHHMM(str) {
+    if (!str || !str.includes(":")) return null;
+    const [h, m] = str.split(":").map(Number);
+    if (isNaN(h) || isNaN(m)) return null;
+    return h * 60 + m;
+  }
+
+  function formatMins(totalMins, fmt) {
+    totalMins = ((totalMins % 1440) + 1440) % 1440;
+    let h = Math.floor(totalMins / 60);
+    const m = totalMins % 60;
+    const mm = String(m).padStart(2, '0');
+    if (fmt === "24") return `${String(h).padStart(2, '0')}:${mm}`;
+    const ampm = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return `${String(h).padStart(2, '0')}:${mm} ${ampm}`;
+  }
+
+  function getBengaliDate(date) {
+    const monthsBn = ["বৈশাখ","জ্যৈষ্ঠ","আষাঢ়","শ্রাবণ","ভাদ্র","আশ্বিন","কার্তিক","অগ্রহায়ণ","পৌষ","মাঘ","ফাল্গুন","চৈত্র"];
+    const starts = [[4,15],[5,15],[6,16],[7,17],[8,17],[9,17],[10,18],[11,17],[12,16],[1,15],[2,13],[3,15]];
+    const y = date.getFullYear();
+    const bnYear = (date < new Date(y, 3, 15)) ? y - 594 : y - 593;
+    let mIdx = 11, mStart = new Date(y, 2, 15);
+    for (let i = 0; i < starts.length; i++) {
+      const [m, d] = starts[i];
+      let cy = y;
+      if (m < 4 && date.getMonth() + 1 >= 4) cy = y + 1;
+      else if (m >= 4 && date.getMonth() + 1 < 4) cy = y - 1;
+      const cand = new Date(cy, m - 1, d);
+      if (date >= cand) { mIdx = i; mStart = cand; }
+    }
+    const day = Math.floor((date - mStart) / 86400000) + 1;
+    return `${day} ${monthsBn[mIdx]} ${bnYear} বঙ্গাব্দ`;
+  }
+
+  function getHijriDate(date, offset, lang) {
+    const adj = new Date(date.getTime() + offset * 86400000);
+    const hijriMonthsEn = ["Muharram","Safar","Rabi al-Awwal","Rabi al-Thani","Jumada al-Ula","Jumada al-Akhirah","Rajab","Sha'ban","Ramadan","Shawwal","Dhu al-Qi'dah","Dhu al-Hijjah"];
+    const hijriMonthsBn = ["মুহাররম","সফর","রবিউল আউয়াল","রবিউস সানি","জুমাদাল উলা","জুমাদাল উখরা","রজব","শাবান","রমজান","শাওয়াল","জিলকদ","জিলহজ"];
+    try {
+      const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(adj);
+      const d = parts.find(p => p.type === 'day').value;
+      const m = parseInt(parts.find(p => p.type === 'month').value, 10);
+      const y = parts.find(p => p.type === 'year').value;
+      if (lang === "bn") return { text: `${d} ${hijriMonthsBn[m - 1]} ${y} হিজরি`, isRamadan: m === 9 };
+      return { text: `${d} ${hijriMonthsEn[m - 1]} ${y} AH`, isRamadan: m === 9 };
+    } catch (e) {
+      return { text: "Hijri Date", isRamadan: false };
+    }
+  }
+
+  function updateDisplay() {
+    const now = new Date();
+    const fmt = config.timeFormat;
+    const hLang = config.hijriLang || "en";
+
+    let h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
+    let clockStr = "";
+    if (fmt === "24") {
+      clockStr = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    } else {
+      const ap = h >= 12 ? "PM" : "AM";
+      h = h % 12 || 12;
+      clockStr = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')} ${ap}`;
+    }
+    document.getElementById("liveClock").innerText = clockStr;
+
+    document.getElementById("enDate").innerText = now.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+    document.getElementById("bnDate").innerText = getBengaliDate(now);
+    const hijri = getHijriDate(now, Number(config.hijriOffset), hLang);
+    document.getElementById("hijriDate").innerText = hijri.text;
+
+    const auto = calcPrayerTimes(now, config.lat, config.lng, config.tz);
+    const isFriday = now.getDay() === 5;
+
+    const pTimes = {
+      fajr: parseHHMM(config.manualTimes.fajr) ?? auto.fajr,
+      sunrise: auto.sunrise,
+      dhuhr: parseHHMM(config.manualTimes.dhuhr) ?? auto.dhuhr,
+      jummahAzan: parseHHMM(config.manualTimes.jummahAzan) ?? 765,
+      jummahJamat: parseHHMM(config.manualTimes.jummahJamat) ?? 795,
+      asr: parseHHMM(config.manualTimes.asr) ?? auto.asr,
+      maghrib: parseHHMM(config.manualTimes.maghrib) ?? auto.maghrib,
+      isha: parseHHMM(config.manualTimes.isha) ?? auto.isha,
+      tahajjud: parseHHMM(config.manualTimes.tahajjud) ?? auto.tahajjud
+    };
+
+    const cards = [
+      { key: "fajr", name: "ফজর", azan: pTimes.fajr, jamat: pTimes.fajr + Number(config.jamatOffset.fajr) },
+      { key: "sunrise", name: "সূর্যোদয়", azan: pTimes.sunrise, jamat: null },
+      { key: "dhuhr", name: "যোহর", azan: pTimes.dhuhr, jamat: pTimes.dhuhr + Number(config.jamatOffset.dhuhr) },
+      { key: "jummah", name: "জুমা", azan: pTimes.jummahAzan, jamat: pTimes.jummahJamat },
+      { key: "asr", name: "আসর", azan: pTimes.asr, jamat: pTimes.asr + Number(config.jamatOffset.asr) },
+      { key: "maghrib", name: "মাগরিব", azan: pTimes.maghrib, jamat: pTimes.maghrib + Number(config.jamatOffset.maghrib) },
+      { key: "isha", name: "এশা", azan: pTimes.isha, jamat: pTimes.isha + Number(config.jamatOffset.isha) },
+      { key: "tahajjud", name: "তাহাজ্জুদ", azan: pTimes.tahajjud, jamat: null }
+    ];
+
+    const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    const mainPrayers = [
+      { name: "ফজর", azan: pTimes.fajr, jamat: pTimes.fajr + Number(config.jamatOffset.fajr) },
+      { name: isFriday ? "জুমা" : "যোহর", azan: isFriday ? pTimes.jummahAzan : pTimes.dhuhr, jamat: isFriday ? pTimes.jummahJamat : (pTimes.dhuhr + Number(config.jamatOffset.dhuhr)) },
+      { name: "আসর", azan: pTimes.asr, jamat: pTimes.asr + Number(config.jamatOffset.asr) },
+      { name: "মাগরিব", azan: pTimes.maghrib, jamat: pTimes.maghrib + Number(config.jamatOffset.maghrib) },
+      { name: "এশা", azan: pTimes.isha, jamat: pTimes.isha + Number(config.jamatOffset.isha) }
+    ];
+
+    let nextAzan = mainPrayers.find(p => p.azan * 60 > nowSec);
+    let azanDiffSec = nextAzan ? (nextAzan.azan * 60 - nowSec) : ((mainPrayers[0].azan + 1440) * 60 - nowSec);
+    if (!nextAzan) nextAzan = mainPrayers[0];
+
+    let nextJamat = mainPrayers.find(p => p.jamat * 60 > nowSec);
+    let jamatDiffSec = nextJamat ? (nextJamat.jamat * 60 - nowSec) : ((mainPrayers[0].jamat + 1440) * 60 - nowSec);
+    if (!nextJamat) nextJamat = mainPrayers[0];
+
+    const fmtSec = sec => {
+      const hh = String(Math.floor(sec / 3600)).padStart(2, '0');
+      const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+      const ss = String(sec % 60).padStart(2, '0');
+      return `${hh}:${mm}:${ss}`;
+    };
+
+    document.getElementById("nextPrayerLabel").innerText = `পরবর্তী নামাজ: ${nextAzan.name} (${formatMins(nextAzan.azan, fmt)})`;
+    document.getElementById("nextAzanName").innerText = nextAzan.name;
+    document.getElementById("azanCountdown").innerText = fmtSec(azanDiffSec);
+    document.getElementById("nextJamatName").innerText = nextJamat.name;
+    document.getElementById("jamatCountdown").innerText = fmtSec(jamatDiffSec);
+
+    // Center Mobile 📵 Notice Logic
+    const mBanner = document.getElementById("mobileBanner");
+    const isNearJamat = jamatDiffSec <= 600 || mainPrayers.some(p => nowSec >= p.jamat * 60 && nowSec <= p.jamat * 60 + 480);
+    const showMobile = config.mobileIconMode === "on" || (config.mobileIconMode === "auto" && isNearJamat);
+    mBanner.classList.toggle("show", showMobile);
+    mBanner.classList.toggle("urgent", jamatDiffSec <= 300 || mainPrayers.some(p => nowSec >= p.jamat * 60 && nowSec <= p.jamat * 60 + 300));
+
+    document.getElementById("prayerGrid").innerHTML = cards.map(c => {
+      const isActive = c.name === nextAzan.name || (c.key === "jummah" && isFriday && nextAzan.name === "জুমা");
+      return `
+        <div class="prayer-card ${isActive ? 'active' : ''}">
+          <div class="p-name">${c.name}</div>
+          <div class="p-azan">${formatMins(c.azan, fmt)}</div>
+          ${c.jamat !== null ? `<div class="p-jamat">জামাত: ${formatMins(c.jamat, fmt)}</div>` : `<div class="p-jamat">&nbsp;</div>`}
+        </div>
+      `;
+    }).join("");
+
+    const showRamadan = config.ramadanMode === "on" || (config.ramadanMode === "auto" && hijri.isRamadan);
+    const rBar = document.getElementById("ramadanBar");
+    rBar.classList.toggle("show", showRamadan);
+    if (showRamadan) {
+      const sehriM = config.sehriIftarAuto ? auto.sehri : (parseHHMM(config.manualSehri) ?? auto.sehri);
+      const iftarM = config.sehriIftarAuto ? auto.iftar : (parseHHMM(config.manualIftar) ?? auto.iftar);
+      document.getElementById("sehriDisplay").innerText = `সাহরির শেষ সময়: ${formatMins(sehriM, fmt)}`;
+      document.getElementById("iftarDisplay").innerText = `ইফতারের সময়: ${formatMins(iftarM, fmt)}`;
+    }
+  }
+
+  function applyStaticUI() {
+    document.getElementById("mosqueNameDisplay").innerText = config.mosqueName;
+    document.getElementById("mobileBannerText").innerText = config.mobileBannerText || defaultConfig.mobileBannerText;
+    document.getElementById("scrollingTextDisplay").innerText = config.scrollText;
+    document.getElementById("brightnessOverlay").style.opacity = (100 - config.brightness) / 100;
+    document.getElementById("logo1Box").innerHTML = config.logo1 ? `<img src="${config.logo1}" alt="Logo 1">` : "Logo 1";
+    document.getElementById("logo2Box").innerHTML = config.logo2 ? `<img src="${config.logo2}" alt="Logo 2">` : "Logo 2";
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById("toastMsg");
+    t.innerText = msg;
+    t.style.display = "block";
+    setTimeout(() => { t.style.display = "none"; }, 2500);
+  }
+
+  const districtSelect = document.getElementById("inDistrict");
+  wbDistricts.forEach(d => {
+    const opt = document.createElement("option");
+    opt.value = d.name;
+    opt.innerText = d.name;
+    districtSelect.appendChild(opt);
+  });
+
+  document.getElementById("openAdminBtn").addEventListener("click", () => {
+    document.getElementById("pinInput").value = "";
+    document.getElementById("pinError").innerText = "";
+    document.getElementById("pinModal").classList.add("open");
+    setTimeout(() => document.getElementById("pinInput").focus(), 100);
+  });
+
+  document.getElementById("closePinBtn").addEventListener("click", () => {
+    document.getElementById("pinModal").classList.remove("open");
+  });
+
+  function tryLogin() {
+    const entered = document.getElementById("pinInput").value.trim();
+    if (entered !== config.pin) {
+      document.getElementById("pinError").innerText = "❌ ভুল PIN! আবার চেষ্টা করুন।";
+      return;
+    }
+    document.getElementById("pinModal").classList.remove("open");
+    populateAdminForm();
+    document.getElementById("adminModal").classList.add("open");
+  }
+
+  document.getElementById("verifyPinBtn").addEventListener("click", tryLogin);
+  document.getElementById("pinInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") tryLogin();
+  });
+
+  document.getElementById("closeAdminBtn").addEventListener("click", () => {
+    document.getElementById("adminModal").classList.remove("open");
+  });
+
+  document.getElementById("inBrightness").addEventListener("input", function () {
+    document.getElementById("brightVal").innerText = this.value;
+  });
+
+  function handleLogoFile(inputEl, key) {
+    const file = inputEl.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => { config[key] = e.target.result; };
+    reader.readAsDataURL(file);
+  }
+  document.getElementById("inLogo1").addEventListener("change", function () { handleLogoFile(this, "logo1"); });
+  document.getElementById("inLogo2").addEventListener("change", function () { handleLogoFile(this, "logo2"); });
+
+  function populateAdminForm() {
+    document.getElementById("inMosqueName").value = config.mosqueName;
+    document.getElementById("inDistrict").value = config.districtName;
+    document.getElementById("inTimeFormat").value = config.timeFormat;
+    document.getElementById("inHijriLang").value = config.hijriLang || "en";
+    document.getElementById("inHijriOffset").value = String(config.hijriOffset);
+    document.getElementById("inRamadanMode").value = config.ramadanMode;
+    document.getElementById("inFajr").value = config.manualTimes.fajr;
+    document.getElementById("inDhuhr").value = config.manualTimes.dhuhr;
+    document.getElementById("inAsr").value = config.manualTimes.asr;
+    document.getElementById("inMaghrib").value = config.manualTimes.maghrib;
+    document.getElementById("inIsha").value = config.manualTimes.isha;
+    document.getElementById("inJummahAzan").value = config.manualTimes.jummahAzan;
+    document.getElementById("inJummahJamat").value = config.manualTimes.jummahJamat;
+    document.getElementById("inTahajjud").value = config.manualTimes.tahajjud;
+    document.getElementById("inFajrJamat").value = config.jamatOffset.fajr;
+    document.getElementById("inDhuhrJamat").value = config.jamatOffset.dhuhr;
+    document.getElementById("inAsrJamat").value = config.jamatOffset.asr;
+    document.getElementById("inMaghribJamat").value = config.jamatOffset.maghrib;
+    document.getElementById("inIshaJamat").value = config.jamatOffset.isha;
+    document.getElementById("inSehriIftarAuto").value = String(config.sehriIftarAuto);
+    document.getElementById("inManualSehri").value = config.manualSehri;
+    document.getElementById("inManualIftar").value = config.manualIftar;
+    document.getElementById("inMobileIconMode").value = config.mobileIconMode || "on";
+    document.getElementById("inMobileBannerText").value = config.mobileBannerText || defaultConfig.mobileBannerText;
+    document.getElementById("inScrollText").value = config.scrollText;
+    document.getElementById("inBrightness").value = config.brightness;
+    document.getElementById("brightVal").innerText = config.brightness;
+    document.getElementById("inPin").value = config.pin;
+  }
+
+  document.getElementById("saveSettingsBtn").addEventListener("click", () => {
+    const selectedDist = wbDistricts.find(d => d.name === document.getElementById("inDistrict").value);
+    if (selectedDist) {
+      config.districtName = selectedDist.name;
+      config.lat = selectedDist.lat;
+      config.lng = selectedDist.lng;
+    }
+
+    config.mosqueName = document.getElementById("inMosqueName").value;
+    config.timeFormat = document.getElementById("inTimeFormat").value;
+    config.hijriLang = document.getElementById("inHijriLang").value;
+    config.hijriOffset = Number(document.getElementById("inHijriOffset").value);
+    config.ramadanMode = document.getElementById("inRamadanMode").value;
+    config.manualTimes = {
+      fajr: document.getElementById("inFajr").value,
+      dhuhr: document.getElementById("inDhuhr").value,
+      asr: document.getElementById("inAsr").value,
+      maghrib: document.getElementById("inMaghrib").value,
+      isha: document.getElementById("inIsha").value,
+      jummahAzan: document.getElementById("inJummahAzan").value,
+      jummahJamat: document.getElementById("inJummahJamat").value,
+      tahajjud: document.getElementById("inTahajjud").value
+    };
+    config.jamatOffset = {
+      fajr: Number(document.getElementById("inFajrJamat").value || 0),
+      dhuhr: Number(document.getElementById("inDhuhrJamat").value || 0),
+      asr: Number(document.getElementById("inAsrJamat").value || 0),
+      maghrib: Number(document.getElementById("inMaghribJamat").value || 0),
+      isha: Number(document.getElementById("inIshaJamat").value || 0)
+    };
+    config.sehriIftarAuto = document.getElementById("inSehriIftarAuto").value === "true";
+    config.manualSehri = document.getElementById("inManualSehri").value;
+    config.manualIftar = document.getElementById("inManualIftar").value;
+    config.mobileIconMode = document.getElementById("inMobileIconMode").value;
+    config.mobileBannerText = document.getElementById("inMobileBannerText").value;
+    config.scrollText = document.getElementById("inScrollText").value;
+    config.brightness = Number(document.getElementById("inBrightness").value);
+    const newPin = document.getElementById("inPin").value.trim();
+    if (newPin) config.pin = newPin;
+
+    safeSet("mosqueConfig", JSON.stringify(config));
+    applyStaticUI();
+    updateDisplay();
+    fetchLocalWeather();
+    document.getElementById("adminModal").classList.remove("open");
+    showToast("✅ সেটিংস সফলভাবে সেভ হয়েছে!");
+  });
+
+  applyStaticUI();
+  updateDisplay();
+  fetchLocalWeather();
+  setInterval(updateDisplay, 1000);
+  setInterval(fetchLocalWeather, 15 * 60 * 1000);
+</script>
+</body>
+</html>
